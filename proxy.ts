@@ -79,8 +79,9 @@ export default async function proxy(request: NextRequest) {
     return unauthorizedApiResponseWithSessionCookies(session.response)
   }
 
-  // Pages: guest-only (/login, /signup, /forgot-password), open (/auth/*,
-  // /reset-password) and protected (everything else), from the package.
+  // Pages: guest-only (/login, /signup, /forgot-password), open (/auth/*),
+  // set-password (/reset-password: signed out, or signed in right after a
+  // recovery or invite link) and protected (everything else), from the package.
   return getAuthRedirect(request, session) ?? session.response
 }
 
