@@ -60,4 +60,11 @@ test.describe('Login', () => {
     await page.goto('/signup');
     await expect(page).toHaveURL((url) => url.pathname === '/');
   });
+
+  // /reset-password sets a password without the current one, so a session
+  // that did not come from a recovery or invite link cannot use it.
+  test('signed in with a password, /reset-password sends you to /', async ({ page }) => {
+    await page.goto('/reset-password');
+    await expect(page).toHaveURL((url) => url.pathname === '/');
+  });
 });
