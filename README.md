@@ -46,7 +46,6 @@ npm.pkg.github.com.
 | `/auth/callback` | Every email link (`?token_hash=…&type=…`) lands here and is verified |
 | `/account/password` | Change password (user menu) |
 | `/?token_hash=…` | This app is the shared Supabase project's Site URL. Links that fall back to it are forwarded to `/auth/callback` (`proxy.ts`) |
-| `/api/auth/callback`, `/api/auth/confirm` | Legacy email-link routes, running the same handler until removed |
 
 Roles stay in this app: a self-signed-up account has no role and is shown as
 "Pending approval" until an administrator assigns one in rhino-access.

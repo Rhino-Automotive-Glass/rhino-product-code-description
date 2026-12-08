@@ -3,7 +3,9 @@
 ## Overview
 
 Rhino Code Generator uses Supabase for authentication with support for:
-- Email/password login
+- Email/password login, signup, password reset and password change, from the
+  shared [`@rhino-automotive-glass/auth-ui`](https://github.com/Rhino-Automotive-Glass/rhino-auth-ui)
+  package (see the README's Authentication section)
 - Cookie-based sessions (browser)
 - Bearer token authentication (cross-origin API calls)
 - Role-based access control (Admin, QA, Viewer)
@@ -21,12 +23,10 @@ Rhino Code Generator uses Supabase for authentication with support for:
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                    Middleware (proxy.ts)                         │
-│  1. Check for Bearer token in Authorization header              │
-│  2. If valid Bearer → allow request                             │
-│  3. Else check cookie session                                   │
-│  4. If valid session → allow request                            │
-│  5. Else redirect to /login                                     │
+│                    Proxy (proxy.ts)                             │
+│  1. Refresh the cookie session (auth-ui updateAuthSession)      │
+│  2. /api/*: cookie session or valid Bearer token, else 401      │
+│  3. Pages: signed out → /login (auth-ui getAuthRedirect)        │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -46,28 +46,29 @@ app/
 │   ├── supabase/
 │   │   ├── client.ts      # Browser-side Supabase client
 │   │   ├── server.ts      # Server-side Supabase client
-│   │   ├── admin.ts       # Admin client (service role)
-│   │   └── middleware.ts  # Session refresh logic
+│   │   └── admin.ts       # Admin client (service role)
 │   ├── auth/
-│   │   ├── actions.ts     # Server actions (signIn, signUp, signOut)
-│   │   └── constants.ts   # Auth route constants
+│   │   ├── actions.ts     # signOut server action
+│   │   └── constants.ts   # SIGNUP_ENABLED, MIN_PASSWORD_LENGTH
 │   └── rbac/
 │       ├── types.ts       # Role types
 │       ├── permissions.ts # Permission matrix
 │       └── apiMiddleware.ts # API route protection
-├── api/
-│   └── auth/
-│       └── callback/
-│           └── route.ts   # OAuth callback handler
+├── auth/
+│   └── callback/
+│       └── route.ts       # Email-link callback (auth-ui handler)
 ├── (auth)/
-│   ├── login/
-│   │   └── page.tsx       # Login page
-│   └── signup/
-│       └── page.tsx       # Signup page
+│   ├── layout.tsx         # AuthLayout, rendered once for every auth page
+│   ├── login/page.tsx
+│   ├── signup/page.tsx
+│   ├── forgot-password/page.tsx
+│   └── reset-password/page.tsx
+├── (dashboard)/
+│   └── account/password/page.tsx  # Change password
 └── contexts/
     └── RoleContext.tsx    # Role state management
 
-proxy.ts                   # Root middleware for route protection
+proxy.ts                   # Session refresh, API auth, page redirects
 ```
 
 ## Configuration
@@ -83,9 +84,14 @@ SUPABASE_SERVICE_ROLE_KEY=eyJhbGc...your-service-role-key  # For admin operation
 
 ### Supabase Dashboard
 
-Add redirect URLs in Authentication → URL Configuration:
-- `http://localhost:3000/api/auth/callback` (development)
-- `https://rhino-product-code-description.vercel.app/api/auth/callback` (production)
+The Supabase project is shared by every Rhino app, so its Site URL, Redirect
+URLs and email templates are shared too; change them only for all apps at once.
+Authentication → URL Configuration → Redirect URLs must allow this app's callback:
+- `http://localhost:3000/**` (development)
+- `https://rhino-product-code-description.vercel.app/auth/callback` (production)
+
+This app is also the project's Site URL. Email links that fall back to it arrive
+as `/?token_hash=…&type=…`, and `proxy.ts` forwards them to `/auth/callback`.
 
 ## Authentication Methods
 
@@ -145,59 +151,25 @@ if (pathname.startsWith('/api/') && user) {
 }
 ```
 
-## Middleware Configuration
+## Proxy (`proxy.ts`)
 
-The middleware (`proxy.ts`) handles all authentication:
+`proxy.ts` runs on every request except static files and images, in this order:
 
-```typescript
-export default async function proxy(request: NextRequest) {
-  const supabaseResponse = await updateSession(request)
+1. **Site URL email links.** `/?token_hash=…&type=…` is forwarded to
+   `/auth/callback` with the same query string.
+2. **Session refresh.** `updateAuthSession` from
+   `@rhino-automotive-glass/auth-ui/server` refreshes the cookie session and
+   returns the user's claims.
+3. **API preflight.** `OPTIONS /api/*` returns 204 with the CORS headers.
+4. **API routes.** A cookie session or a valid `Authorization: Bearer <token>`
+   passes. Anything else gets a JSON 401, never a redirect.
+5. **Pages.** `getAuthRedirect` from the package decides:
+   - signed-out users go to `/login`;
+   - signed-in users on `/login`, `/signup` or `/forgot-password` go to `/`;
+   - `/auth/*` and `/reset-password` are open with or without a session.
 
-  // Create Supabase client
-  const supabase = createServerClient(...)
-
-  const { pathname } = request.nextUrl
-  let user = null
-
-  // 1. Check Bearer token (for cross-origin API calls)
-  const authHeader = request.headers.get('Authorization')
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.substring(7)
-    const { data, error } = await supabase.auth.getUser(token)
-    if (!error && data.user) {
-      user = data.user
-    }
-  }
-
-  // 2. Fallback to cookie session
-  if (!user) {
-    const { data } = await supabase.auth.getUser()
-    user = data.user
-  }
-
-  // 3. Allow authenticated API requests
-  if (pathname.startsWith('/api/') && user) {
-    return supabaseResponse
-  }
-
-  // 4. Redirect logic for pages
-  if (user && (pathname === '/login' || pathname === '/signup')) {
-    return NextResponse.redirect(new URL('/', request.url))
-  }
-
-  if (!user && pathname !== '/login' && pathname !== '/signup') {
-    return NextResponse.redirect(new URL('/login', request.url))
-  }
-
-  return supabaseResponse
-}
-
-export const config = {
-  matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
-  ],
-}
-```
+The session refresh and the page rules come from the package, so they match the
+other Rhino apps; only the API handling is specific to this app.
 
 ## Role-Based Access Control (RBAC)
 
@@ -321,7 +293,7 @@ if (response.ok) {
 
 ### Cross-origin API not working
 - Verify Bearer token is being sent in Authorization header
-- Check that middleware is configured to accept Bearer tokens
+- Check that `proxy.ts` accepts the Bearer token (step 4 above)
 - Verify token is valid (not expired)
 
 ### New user can't access anything
