@@ -179,3 +179,26 @@ test.describe('Email links on /auth/callback', () => {
     }
   });
 });
+
+// This app owns the shared project's Site URL. Links whose redirectTo is not
+// allowlisted, and dashboard invites, arrive as /?token_hash=…&type=….
+test.describe('Email links on the Site URL (/)', () => {
+  test('are handed to /auth/callback and verified', async ({ page }) => {
+    const { data } = await localAdmin().auth.admin.generateLink({
+      type: 'magiclink',
+      email: 'e2e-pending@example.test',
+    });
+
+    await page.goto(`/?token_hash=${data.properties!.hashed_token}&type=magiclink`);
+
+    await expect(page).toHaveURL((url) => url.pathname === '/' && url.search === '');
+    await expect(page.getByText('Pending approval')).toBeVisible();
+  });
+
+  test('an invalid one ends on the fixed message', async ({ page }) => {
+    await page.goto('/?token_hash=not-a-real-token&type=invite');
+
+    await expect(page).toHaveURL(/\/login\?error=link_invalid$/);
+    await expect(page.getByText(LINK_INVALID)).toBeVisible();
+  });
+});

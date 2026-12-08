@@ -49,7 +49,17 @@ async function hasValidBearerToken(request: NextRequest) {
 }
 
 export default async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
+  const { pathname, searchParams } = request.nextUrl
+
+  // This app owns the shared project's Site URL. Supabase sends an email link
+  // there when the requested redirectTo is not on the Redirect URL allowlist,
+  // or when there is none (invites sent from the dashboard), so the link
+  // arrives as /?token_hash=…&type=…. Hand it to the callback, which verifies it.
+  if (pathname === '/' && searchParams.has('token_hash') && searchParams.has('type')) {
+    const callbackUrl = request.nextUrl.clone()
+    callbackUrl.pathname = '/auth/callback'
+    return NextResponse.redirect(callbackUrl)
+  }
 
   const session = await updateAuthSession(request, {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
