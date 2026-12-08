@@ -2,11 +2,6 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getAuthRedirect, updateAuthSession } from '@rhino-automotive-glass/auth-ui/server'
 
-// Email-link routes from before /auth/callback. Both now run the package's
-// callback handler, so links already sent keep working. Remove them, and this
-// list, once no unexpired links can point there.
-const LEGACY_EMAIL_LINK_ROUTES = new Set(['/api/auth/callback', '/api/auth/confirm'])
-
 const apiCorsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
@@ -73,11 +68,6 @@ export default async function proxy(request: NextRequest) {
       status: 204,
       headers: apiCorsHeaders,
     })
-  }
-
-  // Email links arrive before the user has a session.
-  if (LEGACY_EMAIL_LINK_ROUTES.has(pathname)) {
-    return session.response
   }
 
   // API routes: a session cookie or a Bearer token, otherwise 401 (no redirect).

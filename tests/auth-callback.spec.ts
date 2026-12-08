@@ -43,49 +43,45 @@ async function chooseNewPassword(page: Page, password: string) {
   await page.getByRole('button', { name: 'Update password' }).click();
 }
 
-// /auth/callback is the standard route. The two legacy routes run the same
-// handler until they are removed, so links sent before the migration work.
-for (const route of ['/auth/callback', '/api/auth/confirm', '/api/auth/callback']) {
-  test.describe(`Email links on ${route}`, () => {
-    test('a signup confirmation link confirms the account and signs in, on any device', async ({ page }) => {
-      const admin = localAdmin();
-      const { data, error } = await admin.auth.admin.generateLink({
-        type: 'signup',
-        email: uniqueEmail('confirm'),
-        password: 'confirm-local-password',
-      });
-      expect(error).toBeNull();
-      const userId = data.user!.id;
-
-      try {
-        await page.goto(`${route}?token_hash=${data.properties!.hashed_token}&type=signup`);
-
-        // Signed in, as a new account without a role (migration 018)
-        await expect(page).toHaveURL((url) => url.pathname === '/');
-        await expect(page.getByText('Pending approval')).toBeVisible();
-
-        const { data: after } = await admin.auth.admin.getUserById(userId);
-        expect(after.user?.email_confirmed_at).toBeTruthy();
-      } finally {
-        await admin.auth.admin.deleteUser(userId);
-      }
+test.describe('Signup links and failed links on /auth/callback', () => {
+  test('a signup confirmation link confirms the account and signs in, on any device', async ({ page }) => {
+    const admin = localAdmin();
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'signup',
+      email: uniqueEmail('confirm'),
+      password: 'confirm-local-password',
     });
+    expect(error).toBeNull();
+    const userId = data.user!.id;
 
-    test('a used or invalid token shows the fixed "invalid" message', async ({ page }) => {
-      await page.goto(`${route}?token_hash=not-a-real-token&type=signup`);
+    try {
+      await page.goto(`/auth/callback?token_hash=${data.properties!.hashed_token}&type=signup`);
 
-      await expect(page).toHaveURL(/\/login\?error=link_invalid$/);
-      await expect(page.getByText(LINK_INVALID)).toBeVisible();
-    });
+      // Signed in, as a new account without a role (migration 018)
+      await expect(page).toHaveURL((url) => url.pathname === '/');
+      await expect(page.getByText('Pending approval')).toBeVisible();
 
-    test('a link without a token shows the fixed "incomplete" message', async ({ page }) => {
-      await page.goto(`${route}?type=signup`);
-
-      await expect(page).toHaveURL(/\/login\?error=link_incomplete$/);
-      await expect(page.getByText(LINK_INCOMPLETE)).toBeVisible();
-    });
+      const { data: after } = await admin.auth.admin.getUserById(userId);
+      expect(after.user?.email_confirmed_at).toBeTruthy();
+    } finally {
+      await admin.auth.admin.deleteUser(userId);
+    }
   });
-}
+
+  test('a used or invalid token shows the fixed "invalid" message', async ({ page }) => {
+    await page.goto('/auth/callback?token_hash=not-a-real-token&type=signup');
+
+    await expect(page).toHaveURL(/\/login\?error=link_invalid$/);
+    await expect(page.getByText(LINK_INVALID)).toBeVisible();
+  });
+
+  test('a link without a token shows the fixed "incomplete" message', async ({ page }) => {
+    await page.goto('/auth/callback?type=signup');
+
+    await expect(page).toHaveURL(/\/login\?error=link_incomplete$/);
+    await expect(page.getByText(LINK_INCOMPLETE)).toBeVisible();
+  });
+});
 
 test.describe('Email links on /auth/callback', () => {
   test('a magic link signs an existing user in', async ({ page }) => {

@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/api/auth/callback',
+        source: '/auth/callback',
         headers: [
           {
             key: 'Cache-Control',
