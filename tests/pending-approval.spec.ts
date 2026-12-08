@@ -12,9 +12,9 @@ test.describe('Pending approval', () => {
 
     test('is labelled "Pending approval", not viewer, and stays read-only', async ({ page }) => {
       await page.goto('/login');
-      await page.locator('#email').fill('e2e-pending@example.test'); // seed.sql
-      await page.locator('#password').fill('e2e-local-password');
-      await page.getByRole('button', { name: /sign in/i }).click();
+      await page.locator('#login-email').fill('e2e-pending@example.test'); // seed.sql
+      await page.locator('#login-password').fill('e2e-local-password');
+      await page.getByRole('button', { name: 'Sign in' }).click();
       await page.waitForURL((url) => url.pathname === '/');
 
       await expect(page.getByText('Pending approval')).toBeVisible();

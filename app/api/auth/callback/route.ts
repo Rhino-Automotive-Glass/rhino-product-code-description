@@ -1,29 +1,8 @@
+// Legacy email-link route, from before /auth/callback. It runs the same
+// package handler, so links sent before the migration still work, including
+// token_hash links this route used to reject. Remove it once no unexpired link
+// can point here (see LEGACY_EMAIL_LINK_ROUTES in proxy.ts).
+import { createAuthCallbackHandler } from '@rhino-automotive-glass/auth-ui/server'
 import { createClient } from '@/app/lib/supabase/server'
-import { NextResponse } from 'next/server'
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url)
-  const code = searchParams.get('code')
-  const next = searchParams.get('next') || '/'
-  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/'
-
-  if (code) {
-    const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-
-    if (error) {
-      const loginUrl = new URL('/login', request.url)
-      loginUrl.searchParams.set(
-        'error',
-        `Unable to confirm your sign-in link. ${error.message}`
-      )
-      return NextResponse.redirect(loginUrl)
-    }
-  } else {
-    const loginUrl = new URL('/login', request.url)
-    loginUrl.searchParams.set('error', 'Missing sign-in confirmation code.')
-    return NextResponse.redirect(loginUrl)
-  }
-
-  return NextResponse.redirect(new URL(safeNext, request.url))
-}
+export const GET = createAuthCallbackHandler({ createClient })
