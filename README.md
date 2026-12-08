@@ -21,6 +21,35 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Authentication
+
+Sign-in, sign-up, password reset and password change come from
+[`@rhino-automotive-glass/auth-ui`](https://github.com/Rhino-Automotive-Glass/rhino-auth-ui),
+the same package as the other Rhino apps. It is published on GitHub Packages, so
+installing needs a token with `read:packages`:
+
+```bash
+export NPM_TOKEN=$(gh auth token)   # gh auth refresh -h github.com -s read:packages
+npm install
+```
+
+CI passes the workflow's own `GITHUB_TOKEN` as `NPM_TOKEN` (with
+`packages: read`), so it needs no secret. Vercel builds read `NPM_TOKEN` from
+the team's shared environment variable, which is linked to this project for
+Production and Preview. Without a token, `npm ci` fails with a 401 from
+npm.pkg.github.com.
+
+| Route | What it does |
+| --- | --- |
+| `/login`, `/signup`, `/forgot-password` | Signed-out pages; signed-in users go to `/` |
+| `/reset-password` | Choose a new password after a recovery or invite link |
+| `/auth/callback` | Every email link (`?token_hash=…&type=…`) lands here and is verified |
+| `/account/password` | Change password (user menu) |
+| `/api/auth/callback`, `/api/auth/confirm` | Legacy email-link routes, running the same handler until removed |
+
+Roles stay in this app: a self-signed-up account has no role and is shown as
+"Pending approval" until an administrator assigns one in rhino-access.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

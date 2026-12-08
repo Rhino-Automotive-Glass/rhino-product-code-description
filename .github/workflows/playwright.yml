@@ -10,6 +10,10 @@ jobs:
   test:
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Installs @rhino-automotive-glass/auth-ui from GitHub Packages.
+      packages: read
 
     steps:
     - uses: actions/checkout@v4
@@ -21,6 +25,11 @@ jobs:
 
     - name: Install dependencies
       run: npm ci
+      env:
+        # @rhino-automotive-glass/auth-ui comes from GitHub Packages (.npmrc).
+        # The package is public, so the workflow's own token can read it; no
+        # personal access token or repo secret is needed.
+        NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Install Playwright Browsers
       run: npx playwright install --with-deps chromium
