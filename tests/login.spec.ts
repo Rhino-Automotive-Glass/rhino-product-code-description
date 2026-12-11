@@ -24,6 +24,16 @@ test.describe('Login', () => {
       await expect(page.getByRole('heading', { name: 'Rhino Code' })).toBeVisible();
     });
 
+    // Every Rhino app is invite-only (SIGNUP_ENABLED = false).
+    test('/signup is not found, and /login shows the invitation notice', async ({ page }) => {
+      const response = await page.goto('/signup');
+      expect(response?.status()).toBe(404);
+
+      await page.goto('/login');
+      await expect(page.getByText(/access is by invitation/i)).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Sign up' })).toHaveCount(0);
+    });
+
     test('/forgot-password opens signed out', async ({ page }) => {
       await page.goto('/forgot-password');
 
