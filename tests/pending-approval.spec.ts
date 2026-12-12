@@ -14,7 +14,7 @@ test.describe('Pending approval', () => {
       await page.goto('/login');
       await page.locator('#login-email').fill('e2e-pending@example.test'); // seed.sql
       await page.locator('#login-password').fill('e2e-local-password');
-      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.getByRole('button', { name: 'Iniciar sesión' }).click();
       await page.waitForURL((url) => url.pathname === '/');
 
       await expect(page.getByText('Pending approval')).toBeVisible();

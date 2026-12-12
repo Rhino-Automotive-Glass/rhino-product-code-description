@@ -14,8 +14,8 @@ import { createClient } from '@supabase/supabase-js';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const LINK_INVALID = 'That link is invalid or has expired. Request a new one and use the latest email.';
-const LINK_INCOMPLETE = 'That link is incomplete. Open the latest link from your email.';
+const LINK_INVALID = 'Ese enlace no es válido o ya expiró. Solicita uno nuevo y usa el correo más reciente.';
+const LINK_INCOMPLETE = 'Ese enlace está incompleto. Abre el enlace más reciente de tu correo.';
 
 function localAdmin() {
   const env = Object.fromEntries(
@@ -40,7 +40,7 @@ function uniqueEmail(prefix: string) {
 async function chooseNewPassword(page: Page, password: string) {
   await page.locator('#new-password').fill(password);
   await page.locator('#confirm-new-password').fill(password);
-  await page.getByRole('button', { name: 'Update password' }).click();
+  await page.getByRole('button', { name: 'Actualizar contraseña' }).click();
 }
 
 test.describe('Signup links and failed links on /auth/callback', () => {
@@ -147,7 +147,7 @@ test.describe('Email links on /auth/callback', () => {
       // The new password signs in.
       await page.locator('#login-email').fill(email);
       await page.locator('#login-password').fill('new-local-password');
-      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.getByRole('button', { name: 'Iniciar sesión' }).click();
       await expect(page).toHaveURL((url) => url.pathname === '/');
     } finally {
       await admin.auth.admin.deleteUser(userId);

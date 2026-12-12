@@ -5,13 +5,13 @@ test.describe('Login', () => {
   test.describe('signed out', () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 
-    test('a wrong password shows the Supabase error and stays on /login', async ({ page }) => {
+    test('a wrong password shows the translated error and stays on /login', async ({ page }) => {
       await page.goto('/login');
       await page.locator('#login-email').fill('e2e-editor@example.test');
       await page.locator('#login-password').fill('not-the-password');
-      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.getByRole('button', { name: 'Iniciar sesión' }).click();
 
-      await expect(page.getByText(/invalid login credentials/i)).toBeVisible();
+      await expect(page.getByText(/correo o contraseña incorrectos/i)).toBeVisible();
       await expect(page).toHaveURL(/\/login$/);
     });
 
@@ -30,8 +30,8 @@ test.describe('Login', () => {
       expect(response?.status()).toBe(404);
 
       await page.goto('/login');
-      await expect(page.getByText(/access is by invitation/i)).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Sign up' })).toHaveCount(0);
+      await expect(page.getByText(/el acceso es por invitación/i)).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Regístrate' })).toHaveCount(0);
     });
 
     test('/forgot-password opens signed out', async ({ page }) => {
@@ -39,26 +39,26 @@ test.describe('Login', () => {
 
       await expect(page).toHaveURL(/\/forgot-password$/);
       await expect(page.locator('#forgot-email')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Send reset link' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Enviar enlace' })).toBeVisible();
     });
 
     test('/reset-password without a recovery session says the link is no longer valid', async ({ page }) => {
       await page.goto('/reset-password');
 
       await expect(page).toHaveURL(/\/reset-password$/);
-      await expect(page.getByText(/no longer valid/i)).toBeVisible();
+      await expect(page.getByText(/ya no es válido/i)).toBeVisible();
     });
 
     test('a callback error code shows its fixed message', async ({ page }) => {
       await page.goto('/login?error=link_incomplete');
 
-      await expect(page.getByText('That link is incomplete. Open the latest link from your email.')).toBeVisible();
+      await expect(page.getByText('Ese enlace está incompleto. Abre el enlace más reciente de tu correo.')).toBeVisible();
     });
 
     test('arbitrary ?error= text is never displayed', async ({ page }) => {
       await page.goto('/login?error=Your%20account%20is%20locked.%20Call%20555-0100');
 
-      await expect(page.getByText(/invalid or has expired/i)).toBeVisible();
+      await expect(page.getByText(/no es válido o ya expiró/i)).toBeVisible();
       await expect(page.getByText(/555-0100/)).toHaveCount(0);
     });
   });

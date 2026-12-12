@@ -12,8 +12,9 @@ export default function ChangePasswordPage() {
 
   return (
     <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="mx-auto max-w-md space-y-6">
-        <h1 className="text-2xl font-bold text-slate-900">Change password</h1>
+      {/* The page is Spanish like the form; the app's <html lang> is en. */}
+      <div lang="es" className="mx-auto max-w-md space-y-6">
+        <h1 className="text-2xl font-bold text-slate-900">Cambiar contraseña</h1>
         <div className="card p-6">
           <ChangePasswordForm
             supabase={supabase}

@@ -8,6 +8,7 @@ test.describe('Change password page', () => {
     await page.getByRole('link', { name: 'Change password' }).click();
 
     await expect(page).toHaveURL(/\/account\/password$/);
+    await expect(page.getByRole('heading', { name: 'Cambiar contraseña' })).toBeVisible();
     await expect(page.locator('#change-current-password')).toBeVisible();
     await expect(page.locator('#change-new-password')).toBeVisible();
     await expect(page.locator('#change-confirm-password')).toBeVisible();

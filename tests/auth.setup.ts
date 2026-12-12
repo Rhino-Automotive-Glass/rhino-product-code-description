@@ -16,9 +16,9 @@ setup('sign in as e2e editor', async ({ page, context }) => {
   await page.goto('/login');
   await page.locator('#login-email').fill(EMAIL);
   await page.locator('#login-password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
 
-  // LoginForm navigates to / (full page load) on success.
+  // LoginScreen navigates to / (full page load) on success.
   await page.waitForURL((url) => url.pathname === '/');
 
   // Safety net: Supabase names its session cookie after the project host. A
