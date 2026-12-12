@@ -14,8 +14,9 @@ ORDER BY c.relname;
 
 -- 2. Every policy on these tables. Expect: public/anon SELECT on the catalog
 --    tables only; product_groups / product_group_products still filtered to
---    status = 'published'; product_stock and tasks a single ALL policy for
---    authenticated.
+--    status = 'published'; tasks a single ALL policy for authenticated;
+--    product_stock four policies for authenticated, one each for SELECT,
+--    INSERT, UPDATE and DELETE (rhino-stock migration 20261212000002).
 SELECT tablename, policyname, cmd, roles
 FROM pg_policies
 WHERE schemaname = 'public'
