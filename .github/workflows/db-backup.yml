@@ -1,8 +1,14 @@
 name: Database Backup
 
-# Nightly pg_dump of the Supabase database, uploaded as a build artifact.
-# Requires the SUPABASE_DB_URL repository secret (Settings -> Secrets and
-# variables -> Actions). Without it the job fails fast in backup-db.sh.
+# Nightly pg_dump of the Supabase database, encrypted with age, uploaded as a
+# build artifact. Requires the SUPABASE_DB_URL repository secret (Settings ->
+# Secrets and variables -> Actions). Without it the job fails fast in
+# backup-db.sh.
+#
+# This repository is public, and anyone signed in to GitHub can download a
+# public repository's artifacts. A dump holds every table, auth.users
+# included, so only the encrypted file (.dump.age) may leave the runner:
+# the job fails before uploading if any plaintext dump is left.
 
 on:
   schedule:
@@ -18,6 +24,10 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # Keep-alive step: re-enables this workflow through the API.
+      actions: write
     env:
       # Must match the Supabase server's major version (Project Settings ->
       # Infrastructure). pg_dump refuses to dump a newer server; bump this when
@@ -51,19 +61,56 @@ jobs:
             exit 1
           }
 
+      # Pinned release, checked against its SHA-256 (the digest GitHub lists
+      # for the asset). Ubuntu's own age package is too old for the
+      # post-quantum recipient in .github/db-backup-recipients.txt.
+      - name: Install age
+        env:
+          AGE_VERSION: v1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          curl -fsSLo age.tar.gz "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_SHA256  age.tar.gz" | sha256sum -c -
+          tar -xzf age.tar.gz
+          sudo install -m 0755 age/age age/age-plugin-pq /usr/local/bin/
+          rm -rf age age.tar.gz
+          age --version
+
       # No npm install needed: backup-db.sh is plain bash + pg_dump.
       - name: Run backup
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: bash scripts/backup-db.sh
 
+      # Encrypt every dump to the recipient in the repository and delete the
+      # plaintext. Only the private key, held off GitHub, can decrypt.
+      - name: Encrypt backup
+        run: |
+          shopt -s globstar nullglob
+          dumps=(backups/**/*.dump)
+          [ "${#dumps[@]}" -gt 0 ] || { echo "::error::no dump to encrypt"; exit 1; }
+          for f in "${dumps[@]}"; do
+            age -R .github/db-backup-recipients.txt -o "$f.age" "$f"
+            rm -f "$f"
+            echo "Encrypted $f.age ($(du -h "$f.age" | cut -f1))"
+          done
+
+      # Last line of defence: nothing but .age files may be uploaded.
+      - name: Refuse to upload plaintext
+        run: |
+          plain="$(find backups -type f ! -name '*.age' ! -name '.gitkeep' -print)"
+          if [ -n "$plain" ]; then
+            echo "::error::unencrypted files in backups/: $plain"
+            exit 1
+          fi
+
       # Off-site copy #1: GitHub-hosted artifact. Always on, but capped at
-      # 30 days and tied to this repository.
+      # 30 days and tied to this repository. Public: encrypted files only.
       - name: Upload backup artifact
         uses: actions/upload-artifact@v4
         with:
           name: db-backup-${{ github.run_id }}
-          path: backups/
+          path: backups/**/*.age
           retention-days: 30
           if-no-files-found: error
 
@@ -106,3 +153,12 @@ jobs:
             --no-progress \
             --only-show-errors
           echo "Uploaded to s3://$BUCKET/db-backups/"
+
+      # GitHub disables a scheduled workflow after 60 days without repository
+      # activity; that stopped these backups on 2026-11-23. Re-enabling it
+      # through the API on every run keeps the schedule alive.
+      - name: Keep the schedule enabled
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/db-backup.yml/enable"

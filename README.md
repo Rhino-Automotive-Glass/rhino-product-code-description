@@ -75,6 +75,9 @@ database, built on `pg_dump` / `pg_restore`.
 - Backups are written to `backups/YYYY-MM-DD/backup_YYYY-MM-DD_HHMMSS.dump`.
 - The `backups/` directory is git-ignored (only `.gitkeep` is tracked) so dumps
   never land in version control.
+- The nightly GitHub Actions backup is **encrypted** before upload (see
+  "Encrypted backups" below): this repository is public, and so are its
+  workflow artifacts.
 
 ### 1. Install the PostgreSQL CLI tools
 
@@ -181,34 +184,39 @@ scheduler.
 **GitHub Actions** — already wired up in
 `.github/workflows/db-backup.yml` (daily at 02:00 UTC, plus manual
 `workflow_dispatch` runs). It only needs `SUPABASE_DB_URL` stored as a
-repository secret under **Settings → Secrets and variables → Actions**. For
-reference, the workflow is:
+repository secret under **Settings → Secrets and variables → Actions**. Each
+run dumps the database, encrypts the dump (below), uploads only the encrypted
+file, checks the security invariants against production, and re-enables its
+own schedule (GitHub disables scheduled workflows after 60 days without
+repository activity, which stopped the backups from 2026-11-23 to 2026-12-17).
 
-```yaml
-name: Database Backup
-on:
-  schedule:
-    - cron: '0 2 * * *'   # daily at 02:00 UTC
-  workflow_dispatch:
+#### Encrypted backups
 
-jobs:
-  backup:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Run backup
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: npm run db:backup
-      - name: Upload backup artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: db-backup-${{ github.run_id }}
-          path: backups/
-          retention-days: 30
+Anyone signed in to GitHub can download a public repository's workflow
+artifacts, and a dump holds every table, `auth.users` included. So the
+workflow encrypts each dump with [age](https://age-encryption.org) to the
+public key in `.github/db-backup-recipients.txt`, deletes the plaintext, and
+fails before uploading if any unencrypted file is left. Until 2026-12-17 the
+artifacts were plaintext; those were deleted and the sessions they held were
+revoked.
+
+The private key is **not** in GitHub. It was created on the maintainer's
+machine at `~/.config/rhino/db-backup-age-key.txt`; keep a copy in the team's
+password manager. Without it no backup can be read.
+
+Download and decrypt a backup (age 1.4 or newer: `brew install age`):
+
+```bash
+gh run download <run-id> -n db-backup-<run-id> -D backups/
+age -d -i ~/.config/rhino/db-backup-age-key.txt \
+  -o backups/<date>/backup_<date>_<time>.dump \
+  backups/<date>/backup_<date>_<time>.dump.age
+npm run db:restore -- backups/<date>/backup_<date>_<time>.dump
 ```
+
+To change the key: `age-keygen -o new-key.txt`, put its public key
+(`age-keygen -y new-key.txt`) in `.github/db-backup-recipients.txt`, and keep
+the old private key for the backups made before the change.
 
 ### 6. Off-site copies
 
@@ -216,7 +224,7 @@ The scheduled workflow keeps two independent copies:
 
 | Copy | Where | Retention | Setup |
 | --- | --- | --- | --- |
-| Build artifact | GitHub Actions | 30 days | none — always on |
+| Build artifact (age-encrypted) | GitHub Actions | 30 days | none — always on |
 | S3 object | `s3://$AWS_S3_BUCKET/db-backups/` | your bucket policy | optional, see below |
 
 The S3 step is skipped unless `AWS_S3_BUCKET` is set, so the workflow still
